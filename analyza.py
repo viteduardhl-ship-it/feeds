@@ -265,8 +265,19 @@ def export_xlsx(porovnani, df_base, df_akt, df_rok, top, mapovani_df, kpi, cesta
                 ws.write(r, 3, "—", f_txt)
             else:
                 ws.write(r, 3, d / 100, zelena if d >= 0 else cervena)
-        ws.write(r0 + 6, 0, f"Celý rok {CONFIG['znacka']} 2025 (kontext): "
-                            f"tržby {kpi['rok_trzby']:,.0f} Kč".replace(",", " "))
+        # Celkové prodeje podle období (headline) — všechna období vedle sebe
+        ro = r0 + 7
+        ws.write(ro, 0, "CELKOVÉ TRŽBY PODLE OBDOBÍ", f_title); ro += 1
+        ws.write(ro, 0, "Období", f_hdr); ws.write(ro, 1, "Tržby", f_hdr)
+        ws.write(ro, 2, "Marže", f_hdr); ws.write(ro, 3, "Kusy", f_hdr); ro += 1
+        obdobi_radky = []
+        if kpi.get("rok_trzby"):
+            obdobi_radky.append((f"{lr} (kontext)", kpi["rok_trzby"], kpi["rok_marze"], kpi["rok_kusy"]))
+        obdobi_radky.append((lb, kpi["trzby_base"], kpi["marze_base"], kpi["kusy_base"]))
+        obdobi_radky.append((la, kpi["trzby_akt"], kpi["marze_akt"], kpi["kusy_akt"]))
+        for lbl, t, m, ku in obdobi_radky:
+            ws.write(ro, 0, lbl, f_txt); ws.write(ro, 1, t, f_kc)
+            ws.write(ro, 2, m, f_kc); ws.write(ro, 3, ku, f_int); ro += 1
 
         # --- List Kategorie x období ---
         sloupce = [
@@ -376,11 +387,23 @@ def priprav_data_dashboard(porovnani, kpi, top, df_rok):
     if df_rok is not None:
         grok = agreguj_bucket(df_rok).reindex(CONFIG["poradi_bucketu"]).fillna(0)
         rok = {b: float(v) for b, v in grok["trzby"].items()}
+
+    # Celkové prodeje podle období (headline) — všechna dostupná období vedle sebe.
+    obdobi = []
+    if df_rok is not None:
+        obdobi.append({"label": CONFIG["label_rok"], "trzby": kpi["rok_trzby"],
+                       "marze": kpi["rok_marze"], "kusy": kpi["rok_kusy"], "kontext": True})
+    obdobi.append({"label": CONFIG["label_base"], "trzby": kpi["trzby_base"],
+                   "marze": kpi["marze_base"], "kusy": kpi["kusy_base"], "kontext": False})
+    obdobi.append({"label": CONFIG["label_aktualni"], "trzby": kpi["trzby_akt"],
+                   "marze": kpi["marze_akt"], "kusy": kpi["kusy_akt"], "kontext": False})
+
     return {
         "labels": {"base": CONFIG["label_base"], "akt": CONFIG["label_aktualni"],
                    "rok": CONFIG["label_rok"], "znacka": CONFIG["znacka"]},
         "barvy": {"primarni": CONFIG["barva_primarni"], "akcent": CONFIG["barva_akcent"]},
         "kpi": kpi,
+        "obdobi": obdobi,
         "kategorie": kategorie,
         "rok": rok,
         "top": {b: top[b]["trzby"][:10] for b in top},
@@ -466,6 +489,17 @@ HTML_SABLONA = r"""<!DOCTYPE html>
 
   <div class="kpis" id="kpis"></div>
 
+  <h2>Celkové tržby podle období</h2>
+  <p class="hint">Celkový prodej Wilson za každé období vedle sebe. Přepni metriku.</p>
+  <div class="controls">
+    <div class="seg" id="segObdMetrika">
+      <button data-m="trzby" class="on">Tržby</button>
+      <button data-m="marze">Marže</button>
+      <button data-m="kusy">Kusy</button>
+    </div>
+  </div>
+  <div class="panel"><svg id="chObdobi"></svg></div>
+
   <h2>Mix kategorií</h2>
   <p class="hint">Podíl kategorií na obratu. Přepni metriku a období.</p>
   <div class="controls">
@@ -540,6 +574,33 @@ document.getElementById('kpis').innerHTML=
 // barvy kategorií
 const PALETA=['#ff6a00','#e8ff47','#ff9d4d','#7bd3ff','#b388ff','#3fd07a','#ff5d6c','#ffd166','#8d99ae'];
 const barvaKat={}; KAT.forEach((kk,i)=>barvaKat[kk.bucket]=PALETA[i%PALETA.length]);
+
+// CELKOVÉ TRŽBY PODLE OBDOBÍ (headline)
+let obdMetrika='trzby';
+function kresliObdobi(){
+  const svg=document.getElementById('chObdobi'); svg.innerHTML='';
+  const rows=DATA.obdobi||[];
+  const W=1100,colW=Math.min(220,(W-160)/Math.max(rows.length,1)),gap=40,padB=70,padT=30,H=380;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const vals=rows.map(r=>r[obdMetrika]||0);
+  const max=Math.max(...vals,1), scale=(H-padB-padT)/max;
+  svg.appendChild(el('line',{x1:50,y1:H-padB,x2:W-30,y2:H-padB,'class':'ax'}));
+  let x=80;
+  rows.forEach(r=>{
+    const v=r[obdMetrika]||0, h=Math.max(2,v*scale), y=H-padB-h;
+    const fill=r.kontext?'#7bd3ff':C.primarni;
+    svg.appendChild(el('rect',{x:x,y:y,width:colW,height:h,rx:6,fill:fill,'fill-opacity':r.kontext?.55:1}));
+    const lbl=obdMetrika==='kusy'?fmtInt(v):fmtKc(v);
+    svg.appendChild(el('text',{x:x+colW/2,y:y-10,'text-anchor':'middle','class':'bar-lab',style:'font-weight:700'})).textContent=lbl;
+    const l=svg.appendChild(el('text',{x:x+colW/2,y:H-padB+22,'text-anchor':'middle','class':'bar-lab'}));
+    l.textContent=r.label+(r.kontext?' (kontext)':'');
+    x+=colW+gap;
+  });
+}
+document.querySelectorAll('#segObdMetrika button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#segObdMetrika button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); obdMetrika=b.dataset.m; kresliObdobi();
+});
 
 // MIX
 let metrika='trzby', obdobi='akt';
@@ -662,7 +723,7 @@ function kresliTop(){
 }
 sel.onchange=kresliTop;
 
-kresliMix(); kresliYoy(); kresliBridge(); kresliQuad(); kresliTop();
+kresliObdobi(); kresliMix(); kresliYoy(); kresliBridge(); kresliQuad(); kresliTop();
 </script>
 </body>
 </html>"""
@@ -681,6 +742,8 @@ def kpi_blok(df_base, df_akt, df_rok):
         "kusy_base": float(kb), "kusy_akt": float(ka), "yoy_kusy": round((ka / kb - 1) * 100, 1),
         "marze_pct_base": round(mb / tb * 100, 1), "marze_pct_akt": round(ma / ta * 100, 1),
         "rok_trzby": float(df_rok["trzby"].sum()) if df_rok is not None else 0,
+        "rok_marze": float(df_rok["marze"].sum()) if df_rok is not None else 0,
+        "rok_kusy": float(df_rok["kusy"].sum()) if df_rok is not None else 0,
     }
 
 
