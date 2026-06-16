@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tenis4you — analýza prodejů Wilson</title>
+<style>
+  :root{
+    --pri:#ff6a00; --akc:#e8ff47;
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --txt:#f2f4f8; --muted:#9aa3b2; --green:#3fd07a; --red:#ff5d6c;
+    --font:"DM Sans","DM Mono",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--font);font-size:15px;line-height:1.45}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+  header.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;border-bottom:3px solid var(--pri);padding-bottom:16px;margin-bottom:8px}
+  .logo{font-weight:800;font-size:26px;letter-spacing:-.5px}
+  .logo .t4y{color:var(--pri)}
+  .sub{color:var(--muted);font-size:14px}
+  .badge{background:var(--pri);color:#111;font-weight:700;border-radius:999px;padding:3px 12px;font-size:13px}
+  .note{background:var(--panel2);border-left:4px solid var(--akc);border-radius:8px;padding:12px 16px;margin:16px 0;color:#dfe4ee;font-size:13.5px}
+  .note b{color:var(--akc)}
+  h2{font-size:18px;margin:34px 0 6px;border-left:4px solid var(--pri);padding-left:10px}
+  .hint{color:var(--muted);font-size:13px;margin:0 0 12px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .kpi .lab{color:var(--muted);font-size:12.5px;text-transform:uppercase;letter-spacing:.5px}
+  .kpi .val{font-size:26px;font-weight:800;margin-top:4px}
+  .kpi .yoy{font-size:13.5px;font-weight:700;margin-top:6px}
+  .kpi .cmp{color:var(--muted);font-size:12px;margin-top:2px}
+  .up{color:var(--green)} .down{color:var(--red)}
+  .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+  .seg{display:inline-flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{background:none;border:none;color:var(--muted);padding:7px 14px;font:inherit;font-size:13.5px;cursor:pointer}
+  .seg button.on{background:var(--pri);color:#111;font-weight:700}
+  select{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:7px 10px;font:inherit}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:12px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  svg{width:100%;height:auto;display:block;overflow:visible}
+  .bar-lab{fill:var(--txt);font-size:12.5px}
+  .bar-val{fill:var(--muted);font-size:11.5px}
+  .ax{stroke:var(--line);stroke-width:1}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:600;text-transform:uppercase;font-size:11px;letter-spacing:.4px}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .foot{color:var(--muted);font-size:12px;margin-top:30px;text-align:center}
+  @media(max-width:820px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
+  @media print{
+    body{background:#fff;color:#111}
+    .wrap{max-width:100%}
+    .panel,.kpi{break-inside:avoid;border-color:#ccc;background:#fff}
+    .controls{display:none}
+    .note{background:#f6f6f6;color:#222}
+    h2{color:#111}
+    .bar-lab{fill:#111}.bar-val{fill:#555}
+    .sub,.hint,.kpi .lab,.kpi .cmp,th{color:#555}
+    .kpi .val{color:#111}
+    @page{size:A4;margin:12mm}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo"><span class="t4y">Tenis4you</span> — prodeje <span id="hZnacka"></span></div>
+    <span class="badge" id="hObdobi"></span>
+    <div class="sub" style="margin-left:auto" id="hGen"></div>
+  </header>
+
+  <div class="note" id="dataNote"></div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <h2>Mix kategorií</h2>
+  <p class="hint">Podíl kategorií na obratu. Přepni metriku a období.</p>
+  <div class="controls">
+    <div class="seg" id="segMetrika">
+      <button data-m="trzby" class="on">Tržby</button>
+      <button data-m="kusy">Kusy</button>
+      <button data-m="marze">Marže</button>
+    </div>
+    <div class="seg" id="segObdobi">
+      <button data-p="akt" class="on">novější</button>
+      <button data-p="base">starší</button>
+      <button data-p="rok">celý rok 2025</button>
+    </div>
+  </div>
+  <div class="panel"><svg id="chMix"></svg></div>
+
+  <h2>Meziroční srovnání (YoY) — stejné okno</h2>
+  <p class="hint">Změna oproti loňsku po kategoriích. Zelená = růst, červená = pokles.</p>
+  <div class="panel"><svg id="chYoy"></svg></div>
+
+  <h2>Příspěvek k meziroční změně obratu</h2>
+  <p class="hint">Kdo táhl celkovou změnu nahoru/dolů (v Kč). Bridge od starší k novější tržbě.</p>
+  <div class="panel"><svg id="chBridge"></svg></div>
+
+  <h2>Kvadrant růst × velikost</h2>
+  <p class="hint">X = velikost (tržby novější období) · Y = YoY růst %. Vpravo nahoře = velké &amp; rostoucí.</p>
+  <div class="panel"><svg id="chQuad"></svg></div>
+
+  <h2>Top produkty v kategorii</h2>
+  <div class="controls">
+    <select id="selBucket"></select>
+  </div>
+  <div class="panel"><div id="topTbl"></div></div>
+
+  <div class="foot" id="foot"></div>
+</div>
+
+<script>
+const DATA = {"labels": {"base": "1.1.–16.6.2025", "akt": "1.1.–16.6.2026", "rok": "celý rok 2025", "znacka": "Wilson"}, "barvy": {"primarni": "#ff6a00", "akcent": "#e8ff47"}, "kpi": {"trzby_base": 8429247.0, "trzby_akt": 3754141.0, "yoy_trzby": -55.5, "marze_base": 1895286.0, "marze_akt": 853589.0, "yoy_marze": -55.0, "kusy_base": 9366.0, "kusy_akt": 3433.0, "yoy_kusy": -63.3, "marze_pct_base": 22.5, "marze_pct_akt": 22.7, "rok_trzby": 12183392.0}, "kategorie": [{"bucket": "Tenisové rakety", "trzby_base": 2770184.0, "trzby_akt": 1699732.0, "kusy_base": 793.0, "kusy_akt": 511.0, "marze_base": 651030.0, "marze_akt": 384147.0, "marze_pct_akt": 22.6, "yoy_trzby": -38.6, "yoy_kusy": -35.6, "podil_base": 32.9, "podil_akt": 45.3, "posun_pb": 12.4, "prispevek_kc": -1070452.0}, {"bucket": "Padelové rakety", "trzby_base": 404929.0, "trzby_akt": 205619.0, "kusy_base": 118.0, "kusy_akt": 64.0, "marze_base": 98756.0, "marze_akt": 49559.0, "marze_pct_akt": 24.1, "yoy_trzby": -49.2, "yoy_kusy": -45.8, "podil_base": 4.8, "podil_akt": 5.5, "posun_pb": 0.7, "prispevek_kc": -199310.0}, {"bucket": "Obuv", "trzby_base": 1004825.0, "trzby_akt": 371410.0, "kusy_base": 523.0, "kusy_akt": 196.0, "marze_base": 254529.0, "marze_akt": 91302.0, "marze_pct_akt": 24.6, "yoy_trzby": -63.0, "yoy_kusy": -62.5, "podil_base": 11.9, "podil_akt": 9.9, "posun_pb": -2.0, "prispevek_kc": -633415.0}, {"bucket": "Oblečení", "trzby_base": 536876.0, "trzby_akt": 168949.0, "kusy_base": 583.0, "kusy_akt": 176.0, "marze_base": 150704.0, "marze_akt": 45534.0, "marze_pct_akt": 27.0, "yoy_trzby": -68.5, "yoy_kusy": -69.8, "podil_base": 6.4, "podil_akt": 4.5, "posun_pb": -1.9, "prispevek_kc": -367927.0}, {"bucket": "Výplety", "trzby_base": 148722.0, "trzby_akt": 78788.0, "kusy_base": 112.0, "kusy_akt": 64.0, "marze_base": 36282.0, "marze_akt": 20306.0, "marze_pct_akt": 25.8, "yoy_trzby": -47.0, "yoy_kusy": -42.9, "podil_base": 1.8, "podil_akt": 2.1, "posun_pb": 0.3, "prispevek_kc": -69934.0}, {"bucket": "Omotávky", "trzby_base": 363124.0, "trzby_akt": 144279.0, "kusy_base": 2417.0, "kusy_akt": 810.0, "marze_base": 111775.0, "marze_akt": 35852.0, "marze_pct_akt": 24.8, "yoy_trzby": -60.3, "yoy_kusy": -66.5, "podil_base": 4.3, "podil_akt": 3.8, "posun_pb": -0.5, "prispevek_kc": -218845.0}, {"bucket": "Bagy a tašky (tenis)", "trzby_base": 832914.0, "trzby_akt": 320716.0, "kusy_base": 430.0, "kusy_akt": 185.0, "marze_base": 195664.0, "marze_akt": 68850.0, "marze_pct_akt": 21.5, "yoy_trzby": -61.5, "yoy_kusy": -57.0, "podil_base": 9.9, "podil_akt": 8.5, "posun_pb": -1.4, "prispevek_kc": -512198.0}, {"bucket": "Padel bagy", "trzby_base": 42136.0, "trzby_akt": 20882.0, "kusy_base": 39.0, "kusy_akt": 13.0, "marze_base": 11062.0, "marze_akt": 5886.0, "marze_pct_akt": 28.2, "yoy_trzby": -50.4, "yoy_kusy": -66.7, "podil_base": 0.5, "podil_akt": 0.6, "posun_pb": 0.1, "prispevek_kc": -21254.0}, {"bucket": "Ostatní / Nezařazeno", "trzby_base": 2325537.0, "trzby_akt": 743766.0, "kusy_base": 4351.0, "kusy_akt": 1414.0, "marze_base": 385484.0, "marze_akt": 152153.0, "marze_pct_akt": 20.5, "yoy_trzby": -68.0, "yoy_kusy": -67.5, "podil_base": 27.6, "podil_akt": 19.8, "posun_pb": -7.8, "prispevek_kc": -1581771.0}], "rok": {"Tenisové rakety": 4469916.0, "Padelové rakety": 610547.0, "Obuv": 1376235.0, "Oblečení": 705824.0, "Výplety": 227509.0, "Omotávky": 507406.0, "Bagy a tašky (tenis)": 1153630.0, "Padel bagy": 63018.0, "Ostatní / Nezařazeno": 3069307.0}, "top": {"Tenisové rakety": [{"kod": "26514/G1", "nazev": "Tenisová raketa Wilson Intrigue Se", "trzby": 140564, "marze": 43962, "kusy": 53}, {"kod": "23976/G3", "nazev": "Tenisová raketa Wilson Blade 98 16x19 V9", "trzby": 102625, "marze": 15945, "kusy": 27}, {"kod": "26811/G2", "nazev": "Tenisová raketa Wilson Ultra 100 V5", "trzby": 98571, "marze": 17534, "kusy": 26}, {"kod": "23994/G3", "nazev": "Tenisová raketa Wilson Blade 100 V9", "trzby": 84773, "marze": 15714, "kusy": 24}, {"kod": "23982/G2", "nazev": "Tenisová raketa Wilson Blade 100L V9", "trzby": 78857, "marze": 11245, "kusy": 25}, {"kod": "26814/G3", "nazev": "Tenisová raketa Wilson Ultra 100L V5", "trzby": 70414, "marze": 13081, "kusy": 20}, {"kod": "23979/G2", "nazev": "Tenisová raketa Wilson Blade 98 18x20 V9", "trzby": 66960, "marze": 14932, "kusy": 17}, {"kod": "60456/G3", "nazev": "Tenisová raketa Wilson Blade 98 16x19 V10 Green", "trzby": 66075, "marze": 14852, "kusy": 14}, {"kod": "25839/G3", "nazev": "Tenisová raketa Wilson Clash 100 V3.0", "trzby": 57760, "marze": 13606, "kusy": 14}, {"kod": "60453/G3", "nazev": "Tenisová raketa Wilson Blade 100 V10 Green", "trzby": 52010, "marze": 18141, "kusy": 9}], "Padelové rakety": [{"kod": "26742", "nazev": "Padelová raketa Wilson Bela LS V3", "trzby": 32694, "marze": 8236, "kusy": 9}, {"kod": "24670", "nazev": "Padelová raketa Wilson Bela LT V2.5", "trzby": 23948, "marze": 8541, "kusy": 6}, {"kod": "26262", "nazev": "Padelová raketa Wilson Defy V1", "trzby": 20175, "marze": 2260, "kusy": 5}, {"kod": "26298", "nazev": "Padelová raketa Wilson Defy LS V1", "trzby": 17985, "marze": 3737, "kusy": 5}, {"kod": "26736", "nazev": "Padelová raketa Wilson Bela Pro V3", "trzby": 15338, "marze": 3644, "kusy": 3}, {"kod": "25480", "nazev": "Padelová raketa Wilson Blade LS V3", "trzby": 12051, "marze": 2943, "kusy": 4}, {"kod": "25977", "nazev": "Padelová raketa Wilson Blade V3", "trzby": 10184, "marze": 2739, "kusy": 3}, {"kod": "26301", "nazev": "Padelová raketa Wilson Defy Pro V1", "trzby": 9506, "marze": 1352, "kusy": 2}, {"kod": "26307", "nazev": "Padelová raketa Wilson Bela Pro V2.5", "trzby": 8599, "marze": 2497, "kusy": 2}, {"kod": "26373", "nazev": "Padelová raketa Wilson Optix V1 White", "trzby": 8208, "marze": 2864, "kusy": 4}], "Obuv": [{"kod": "26118/UK6", "nazev": "Tenisová obuv Wilson Rush Pro 4.5 Roland Garros Clay", "trzby": 17431, "marze": 3569, "kusy": 9}, {"kod": "26061/UK2", "nazev": "Tenisová obuv Wilson Rush Pro Ace Clay Deja Vu Blue/White/Infrared", "trzby": 17088, "marze": 3238, "kusy": 12}, {"kod": "26064/UK10", "nazev": "Tenisová obuv Wilson Rush Pro Ace Clay Infrared/White/Black", "trzby": 15892, "marze": 3732, "kusy": 8}, {"kod": "27959/UK11", "nazev": "Pánská tenisová obuv Wilson Rush Pro 5 Clay Black Red", "trzby": 15094, "marze": 4912, "kusy": 5}, {"kod": "27953/UK6", "nazev": "Pánská tenisová obuv Wilson Rush Pro 5 Clay Deja Vu Blue", "trzby": 13898, "marze": 3926, "kusy": 5}, {"kod": "27956/UK6", "nazev": "Pánská tenisová obuv Wilson Rush Pro 5 Clay Black White", "trzby": 13363, "marze": 3484, "kusy": 5}, {"kod": "26115/UK6", "nazev": "Tenisová obuv Wilson Rush Pro 4.5 Clay Black/Red/White", "trzby": 13342, "marze": 2767, "kusy": 8}, {"kod": "24562/UK", "nazev": "Tenisová obuv Wilson Rush Pro 4.5 Clay Infrared/White", "trzby": 12793, "marze": 1053, "kusy": 7}, {"kod": "27947/UK6", "nazev": "Pánská tenisová obuv Wilson Rush Lite 5 Clay Deja Vu Blue / White", "trzby": 11619, "marze": 3443, "kusy": 5}, {"kod": "26058/UK3", "nazev": "Tenisová obuv Wilson Rush Pro Ace Clay Black/Bosphorus/White", "trzby": 11443, "marze": 2032, "kusy": 8}], "Oblečení": [{"kod": "24173/XL", "nazev": "Pánské šortky Wilson Team Short 7 Courtside green", "trzby": 7406, "marze": 2104, "kusy": 9}, {"kod": "26700/M", "nazev": "Pánské tričko Wilson Everyday Performance Tee Golden", "trzby": 6699, "marze": 1582, "kusy": 8}, {"kod": "26043/M", "nazev": "Dámská sukně Wilson Midtown Tennis Skirt Black", "trzby": 5941, "marze": 1830, "kusy": 4}, {"kod": "24170/XL", "nazev": "Pánské šortky Wilson Team Short 7 Classic navy", "trzby": 5761, "marze": 1638, "kusy": 7}, {"kod": "26220/M", "nazev": "Dámská sukně Wilson Midtown Tennis Skirt Bright White", "trzby": 5629, "marze": 1571, "kusy": 4}, {"kod": "26949/L", "nazev": "Pánské tričko Wilson Everyday Performance Tee Long Sleeve Court Blue", "trzby": 5499, "marze": 1321, "kusy": 5}, {"kod": "25995/L", "nazev": "Pánské šortky Wilson Tournament Short V2 7 Unlined Sycamore", "trzby": 4808, "marze": 1395, "kusy": 4}, {"kod": "26163/XS", "nazev": "Dámská sukně Wilson Midtown Tennis Skirt Classic Navy", "trzby": 4409, "marze": 1334, "kusy": 3}, {"kod": "24167/S", "nazev": "Pánské šortky Wilson Team Short 7 Black", "trzby": 4318, "marze": 1348, "kusy": 5}, {"kod": "23961/M", "nazev": "Pánské šortky Wilson Tournament Pro Short 7 Black", "trzby": 3977, "marze": 708, "kusy": 4}], "Výplety": [{"kod": "10805/1-3", "nazev": "Tenisový výplet Wilson Revolve Spin Green 200m", "trzby": 17967, "marze": 3315, "kusy": 7}, {"kod": "10802/1-2", "nazev": "Tenisový výplet Wilson Revolve spin Black 200m", "trzby": 15598, "marze": 2732, "kusy": 6}, {"kod": "10820/1-2", "nazev": "Tenisový výplet Wilson Revolve Twist Red 200m", "trzby": 6893, "marze": 1837, "kusy": 2}, {"kod": "26313", "nazev": "Tenisový výplet Wilson Nxt comfort 200m 1,30", "trzby": 5869, "marze": 758, "kusy": 1}, {"kod": "23725/BIL", "nazev": "Tenisový výplet Wilson Revolve White 200m", "trzby": 5378, "marze": 1866, "kusy": 2}, {"kod": "23713/1-3", "nazev": "Tenisový výplet Wilson Revolve Black 200m", "trzby": 5109, "marze": 1644, "kusy": 2}, {"kod": "963", "nazev": "Tenisový výplet Wilson Nxt Control 1,32 - 12m", "trzby": 4396, "marze": 903, "kusy": 9}, {"kod": "26628/1-3", "nazev": "Tenisový výplet Wilson Repel Natural 200m", "trzby": 3490, "marze": 860, "kusy": 1}, {"kod": "10808/1-3", "nazev": "Tenisový výplet Wilson Revolve Spin 12m Black", "trzby": 3333, "marze": 1277, "kusy": 14}, {"kod": "675/L31", "nazev": "Tenisový výplet NXT Soft 16 1,30mm 12m Silver", "trzby": 3283, "marze": 1313, "kusy": 7}], "Omotávky": [{"kod": "21115", "nazev": "Tenisové omotávky Wilson Pro Overgrip 60 ks", "trzby": 65060, "marze": 12946, "kusy": 31}, {"kod": "24490", "nazev": "Vrchní omotávka Wilson Pro Overgrip 12 ks White", "trzby": 14016, "marze": 2876, "kusy": 24}, {"kod": "471", "nazev": "Tenisové omotávky Wilson PRO OVERGRIP 1 ks", "trzby": 12905, "marze": 3465, "kusy": 299}, {"kod": "9467", "nazev": "Wilson Comfort Overgrip Box 60 ks", "trzby": 8910, "marze": 3205, "kusy": 7}, {"kod": "7723", "nazev": "Tenisové omotávky Wilson Ultra Wrap Overgrip Black X3", "trzby": 6763, "marze": 2063, "kusy": 71}, {"kod": "7500/ZLU", "nazev": "Wilson Comfort Overgrip 1ks", "trzby": 4400, "marze": 1670, "kusy": 183}, {"kod": "6337", "nazev": "Základní grip Wilson Feather Thin 1ks", "trzby": 3760, "marze": 1070, "kusy": 21}, {"kod": "10697", "nazev": "Tenisové omotávky Wilson Pro Overgrip Blade", "trzby": 3410, "marze": 917, "kusy": 21}, {"kod": "8772", "nazev": "Tenisové omotávky Wilson Pro Overgrip 60 ks Perforated", "trzby": 2250, "marze": 706, "kusy": 1}, {"kod": "675/M375", "nazev": "Tenisové omotávky Pro Overgrip Perforated 1 ks", "trzby": 2081, "marze": 873, "kusy": 44}], "Bagy a tašky (tenis)": [{"kod": "25947", "nazev": "Taška na tenis Wilson Super Tour Red Coaches Duffel", "trzby": 89940, "marze": 13587, "kusy": 60}, {"kod": "25965", "nazev": "Tenisový bag Wilson Super Tour Red 9Pk 2025", "trzby": 17868, "marze": 3216, "kusy": 9}, {"kod": "24625", "nazev": "Tenisový bag Wilson RF Tournament Racquet Bag 15pk Black", "trzby": 17229, "marze": 3391, "kusy": 6}, {"kod": "675/L76", "nazev": "Tenisový bag Wilson Super Tour Red 15Pk 2025", "trzby": 16740, "marze": 2825, "kusy": 7}, {"kod": "25938", "nazev": "Tenisový bag Wilson Super Tour Clash V3 15Pk Black/Infrared", "trzby": 12729, "marze": 3002, "kusy": 5}, {"kod": "24634", "nazev": "Taška na tenis Wilson RF Practice Racquet Bag Black", "trzby": 11678, "marze": 2248, "kusy": 5}, {"kod": "25959", "nazev": "Tenisový bag Wilson Super Tour Red 6Pk 2025", "trzby": 9875, "marze": 2607, "kusy": 5}, {"kod": "23653", "nazev": "Batoh Wilson Shift Super Tour Backpack Artic Ice", "trzby": 9731, "marze": 1511, "kusy": 7}, {"kod": "24640", "nazev": "Tenisový bag Wilson RF Tournament Bag 9pk Black", "trzby": 9635, "marze": 1689, "kusy": 4}, {"kod": "26052", "nazev": "Tenisový bag Wilson Super Tour 6Pk Clash V3", "trzby": 9567, "marze": 2415, "kusy": 5}], "Padel bagy": [{"kod": "26772", "nazev": "Taška na padel Wilson Bela V3 Padel Racket Bag Black/Red", "trzby": 5029, "marze": 1375, "kusy": 2}, {"kod": "27719", "nazev": "Taška na padel Wilson Defy V1 Padel Bag Black Gold", "trzby": 4998, "marze": 1488, "kusy": 2}, {"kod": "24676", "nazev": "Taška na padel Wilson Bela DNA Super Tour Padel Black", "trzby": 4559, "marze": 1125, "kusy": 2}, {"kod": "26529", "nazev": "Taška na padel Wilson Bela Super Tour Padel White", "trzby": 2498, "marze": 568, "kusy": 1}, {"kod": "675/L113", "nazev": "Taška na padel Wilson Padel Team Bag Off White", "trzby": 1529, "marze": 427, "kusy": 1}, {"kod": "60158", "nazev": "Taška na padel Wilson Team Padel Bag Blue Heather", "trzby": 1149, "marze": 381, "kusy": 1}, {"kod": "25659", "nazev": "Obal na padelovou raketu Wilson Padel Cover Black/Infrared", "trzby": 1120, "marze": 522, "kusy": 4}], "Ostatní / Nezařazeno": [{"kod": "84", "nazev": "Tenisové míče Wilson US OPEN 72 ks - karton 18 doz", "trzby": 179572, "marze": 30227, "kusy": 67}, {"kod": "9848", "nazev": "Tenisové míče Wilson Roland Garros All Court - karton 18tub", "trzby": 94211, "marze": 15804, "kusy": 36}, {"kod": "8766", "nazev": "Tenisové omotávky Wilson Pro Overgrip 50 ks", "trzby": 55300, "marze": 14596, "kusy": 28}, {"kod": "9924", "nazev": "Tenisové míče Wilson US Open 4 ks", "trzby": 46182, "marze": 6860, "kusy": 310}, {"kod": "25689", "nazev": "Padelové míče Wilson Premier Padel Speed 24 x 3", "trzby": 30273, "marze": 6694, "kusy": 11}, {"kod": "675/L75", "nazev": "Padelové míče Wilson Premier Padel Ball 24 x 3ks", "trzby": 29163, "marze": 4727, "kusy": 11}, {"kod": "8754", "nazev": "Tenisové míče Wilson Tour Premier All Court 72 ks", "trzby": 27720, "marze": 3438, "kusy": 10}, {"kod": "675/M415", "nazev": "Tenisové míče Wilson Roland Garros Clay 72ks (18 doz)", "trzby": 21672, "marze": 3112, "kusy": 7}, {"kod": "9182", "nazev": "Tenisové míče Wilson Starter Red 36 pack", "trzby": 19793, "marze": 4011, "kusy": 14}, {"kod": "9302", "nazev": "Tenisové míče Wilson Roland Garros Clay (4 ks)", "trzby": 18380, "marze": 3581, "kusy": 100}]}, "vygenerovano": "16.06.2026 06:59"};
+const C = DATA.barvy;
+const KAT = DATA.kategorie;
+const fmtKc = v => Math.round(v).toLocaleString('cs-CZ')+' Kč';
+const fmtInt = v => Math.round(v).toLocaleString('cs-CZ');
+const fmtPct = v => (v==null?'—':(v>=0?'+':'')+v.toFixed(1)+' %');
+const NS='http://www.w3.org/2000/svg';
+function el(t,a={}){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;}
+
+// hlavička
+document.getElementById('hZnacka').textContent=DATA.labels.znacka;
+document.getElementById('hObdobi').textContent=DATA.labels.base+'  vs  '+DATA.labels.akt;
+document.getElementById('hGen').textContent='vygenerováno '+DATA.vygenerovano;
+document.getElementById('dataNote').innerHTML=
+  '<b>Datový podklad:</b> agregovaný export „Statistiky produktů" (jen značka '+DATA.labels.znacka+'). '
+  +'Porovnává se <b>stejné kalendářní okno</b> '+DATA.labels.base+' vs '+DATA.labels.akt
+  +'. Ceny bez DPH. Měsíční sezónnost není v datech (chybí datum objednávky).';
+document.getElementById('foot').textContent='Tenis4you · '+DATA.labels.znacka+' · zdroj: Shoptet Statistiky produktů · '+DATA.vygenerovano;
+
+// KPI
+function kpiCard(lab, val, yoy, cmp){
+  const up=yoy>=0; const cls=up?'up':'down'; const arr=up?'▲':'▼';
+  return `<div class="kpi"><div class="lab">${lab}</div><div class="val">${val}</div>`
+    +(yoy==null?'':`<div class="yoy ${cls}">${arr} ${fmtPct(yoy)} YoY</div>`)
+    +`<div class="cmp">${cmp}</div></div>`;
+}
+const k=DATA.kpi;
+document.getElementById('kpis').innerHTML=
+  kpiCard('Tržby (bez DPH)', fmtKc(k.trzby_akt), k.yoy_trzby, 'loni '+fmtKc(k.trzby_base))
+ +kpiCard('Marže', fmtKc(k.marze_akt), k.yoy_marze, 'loni '+fmtKc(k.marze_base))
+ +kpiCard('Prodané kusy', fmtInt(k.kusy_akt), k.yoy_kusy, 'loni '+fmtInt(k.kusy_base))
+ +kpiCard('Marže %', k.marze_pct_akt.toFixed(1)+' %', null, 'loni '+k.marze_pct_base.toFixed(1)+' %');
+
+// barvy kategorií
+const PALETA=['#ff6a00','#e8ff47','#ff9d4d','#7bd3ff','#b388ff','#3fd07a','#ff5d6c','#ffd166','#8d99ae'];
+const barvaKat={}; KAT.forEach((kk,i)=>barvaKat[kk.bucket]=PALETA[i%PALETA.length]);
+
+// MIX
+let metrika='trzby', obdobi='akt';
+function hodnotaMix(kk){
+  if(obdobi==='rok') return DATA.rok[kk.bucket]||0;
+  const suf = obdobi==='akt'?'_akt':'_base';
+  return kk[metrika+suf]||0;
+}
+function kresliMix(){
+  const svg=document.getElementById('chMix'); svg.innerHTML='';
+  const rows=KAT.map(kk=>({b:kk.bucket,v:hodnotaMix(kk)})).sort((a,b)=>b.v-a.v);
+  const total=rows.reduce((s,r)=>s+r.v,0)||1;
+  const W=1100,rowH=34,padL=190,padR=140,H=rows.length*rowH+20;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const max=Math.max(...rows.map(r=>r.v),1);
+  const scale=(W-padL-padR)/max;
+  rows.forEach((r,i)=>{
+    const y=i*rowH+10;
+    svg.appendChild(el('text',{x:padL-10,y:y+rowH/2+4,'text-anchor':'end','class':'bar-lab'})).textContent=r.b;
+    svg.appendChild(el('rect',{x:padL,y:y+5,width:Math.max(2,r.v*scale),height:rowH-12,rx:5,fill:barvaKat[r.b]}));
+    const t=svg.appendChild(el('text',{x:padL+r.v*scale+8,y:y+rowH/2+4,'class':'bar-val'}));
+    const lbl = metrika==='kusy'?fmtInt(r.v):fmtKc(r.v);
+    t.textContent=`${lbl}  (${(r.v/total*100).toFixed(1)} %)`;
+  });
+}
+document.querySelectorAll('#segMetrika button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#segMetrika button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); metrika=b.dataset.m; kresliMix();
+});
+document.querySelectorAll('#segObdobi button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#segObdobi button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); obdobi=b.dataset.p; kresliMix();
+});
+
+// YoY
+function kresliYoy(){
+  const svg=document.getElementById('chYoy'); svg.innerHTML='';
+  const rows=KAT.filter(kk=>kk.yoy_trzby!=null).sort((a,b)=>b.yoy_trzby-a.yoy_trzby);
+  const W=1100,rowH=34,padL=190,mid=padL+(W-padL-60)/2,H=rows.length*rowH+20;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const max=Math.max(...rows.map(r=>Math.abs(r.yoy_trzby)),10);
+  const half=(W-padL-90)/2, scale=half/max;
+  svg.appendChild(el('line',{x1:mid,y1:6,x2:mid,y2:H-10,'class':'ax'}));
+  rows.forEach((r,i)=>{
+    const y=i*rowH+10, v=r.yoy_trzby, w=Math.abs(v)*scale;
+    svg.appendChild(el('text',{x:padL-10,y:y+rowH/2+4,'text-anchor':'end','class':'bar-lab'})).textContent=r.bucket;
+    const x = v>=0?mid:mid-w;
+    svg.appendChild(el('rect',{x:x,y:y+5,width:Math.max(2,w),height:rowH-12,rx:5,fill:v>=0?'var(--green)':'var(--red)'}));
+    const tx = v>=0?mid+w+8:mid-w-8;
+    const t=svg.appendChild(el('text',{x:tx,y:y+rowH/2+4,'text-anchor':v>=0?'start':'end','class':'bar-val'}));
+    t.textContent=fmtPct(v);
+  });
+}
+
+// BRIDGE
+function kresliBridge(){
+  const svg=document.getElementById('chBridge'); svg.innerHTML='';
+  const rows=KAT.map(kk=>({b:kk.bucket,v:kk.prispevek_kc})).filter(r=>Math.abs(r.v)>0)
+              .sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));
+  const start=DATA.kpi.trzby_base, end=DATA.kpi.trzby_akt;
+  const W=1100,colW=Math.min(110,(W-120)/(rows.length+2)),gap=14,H=420,padB=80,padT=20;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const allVals=[start,end]; let run=start; rows.forEach(r=>{run+=r.v;allVals.push(run);});
+  const max=Math.max(...allVals,end),min=Math.min(...allVals,0);
+  const scale=(H-padB-padT)/(max-min);
+  const yOf=v=>H-padB-(v-min)*scale;
+  let x=40, cumul=start;
+  function sloupec(xx,base,val,fill,lab){
+    const y0=yOf(base),y1=yOf(base+val);
+    svg.appendChild(el('rect',{x:xx,y:Math.min(y0,y1),width:colW,height:Math.max(2,Math.abs(y1-y0)),rx:3,fill:fill}));
+    const t=svg.appendChild(el('text',{x:xx+colW/2,y:Math.min(y0,y1)-6,'text-anchor':'middle','class':'bar-val'}));
+    t.textContent=(val>=0?'+':'')+Math.round(val/1000)+'k';
+    const l=svg.appendChild(el('text',{x:xx+colW/2,y:H-padB+16,'text-anchor':'end','class':'bar-val'}));
+    l.setAttribute('transform',`rotate(-35 ${xx+colW/2} ${H-padB+16})`); l.textContent=lab;
+  }
+  sloupec(x,0,start,'#7bd3ff',DATA.labels.base); x+=colW+gap;
+  rows.forEach(r=>{
+    sloupec(x, cumul, r.v, r.v>=0?'var(--green)':'var(--red)', r.b);
+    cumul+=r.v; x+=colW+gap;
+  });
+  sloupec(x,0,end,'var(--pri)',DATA.labels.akt);
+}
+
+// KVADRANT
+function kresliQuad(){
+  const svg=document.getElementById('chQuad'); svg.innerHTML='';
+  const rows=KAT.filter(kk=>kk.yoy_trzby!=null && kk.trzby_akt>0);
+  const W=1100,H=460,padL=60,padB=50,padT=20,padR=30;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const maxX=Math.max(...rows.map(r=>r.trzby_akt))*1.1;
+  const maxY=Math.max(...rows.map(r=>r.yoy_trzby),10),minY=Math.min(...rows.map(r=>r.yoy_trzby),-10);
+  const xOf=v=>padL+v/maxX*(W-padL-padR);
+  const yOf=v=>padT+(maxY-v)/(maxY-minY)*(H-padT-padB);
+  svg.appendChild(el('line',{x1:padL,y1:H-padB,x2:W-padR,y2:H-padB,'class':'ax'}));
+  svg.appendChild(el('line',{x1:padL,y1:padT,x2:padL,y2:H-padB,'class':'ax'}));
+  const y0=yOf(0);
+  svg.appendChild(el('line',{x1:padL,y1:y0,x2:W-padR,y2:y0,stroke:'var(--muted)','stroke-dasharray':'4 4'}));
+  svg.appendChild(el('text',{x:W-padR,y:y0-6,'text-anchor':'end','class':'bar-val'})).textContent='YoY 0 %';
+  svg.appendChild(el('text',{x:W/2,y:H-12,'text-anchor':'middle','class':'bar-val'})).textContent='velikost → tržby '+DATA.labels.akt;
+  rows.forEach(r=>{
+    const cx=xOf(r.trzby_akt),cy=yOf(r.yoy_trzby);
+    const rad=Math.max(6,Math.sqrt(r.trzby_akt)/30);
+    svg.appendChild(el('circle',{cx:cx,cy:cy,r:rad,fill:barvaKat[r.bucket],'fill-opacity':.85,stroke:'#111'}));
+    svg.appendChild(el('text',{x:cx,y:cy-rad-5,'text-anchor':'middle','class':'bar-lab'})).textContent=r.bucket;
+    svg.appendChild(el('text',{x:cx,y:cy+4,'text-anchor':'middle','class':'bar-val',fill:'#111'})).textContent=fmtPct(r.yoy_trzby);
+  });
+}
+
+// TOP produkty
+const sel=document.getElementById('selBucket');
+Object.keys(DATA.top).forEach(b=>{const o=document.createElement('option');o.value=b;o.textContent=b;sel.appendChild(o);});
+function kresliTop(){
+  const b=sel.value, rows=DATA.top[b]||[];
+  let h='<table><thead><tr><th>#</th><th>Produkt</th><th>Kód</th><th class="num">Tržby</th><th class="num">Marže</th><th class="num">Kusy</th></tr></thead><tbody>';
+  if(!rows.length) h+='<tr><td colspan="6" style="color:var(--muted)">Žádné produkty v této kategorii.</td></tr>';
+  rows.forEach((p,i)=>{h+=`<tr><td>${i+1}</td><td>${p.nazev}</td><td style="color:var(--muted)">${p.kod}</td>`
+    +`<td class="num">${fmtKc(p.trzby)}</td><td class="num">${fmtKc(p.marze)}</td><td class="num">${fmtInt(p.kusy)}</td></tr>`;});
+  h+='</tbody></table>';
+  document.getElementById('topTbl').innerHTML=h;
+}
+sel.onchange=kresliTop;
+
+kresliMix(); kresliYoy(); kresliBridge(); kresliQuad(); kresliTop();
+</script>
+</body>
+</html>
